@@ -16,6 +16,7 @@ class LogEntry(TypedDict):
     timestamp: str
     agent: str
     input_prompt: str
+    user_input: str
     llm_raw_output: str
     tool_called: str | None
     tool_output: str | None

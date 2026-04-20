@@ -103,6 +103,7 @@ def run(state: TriageState) -> dict:
         "title": title,
         "description": description,
         "tags": tags,
+        "iteration_count": state.get("iteration_count", 0) + 1,
         "logs": [log],
     }
     if errors:

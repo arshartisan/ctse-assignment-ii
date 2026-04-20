@@ -20,13 +20,18 @@ from agents import coordinator, classifier, reproducer, delegator
 MAX_ITERATIONS = 5
 
 
-def route_after_coordinator(state: TriageState) -> str:
-    """Decide whether to fan out to the workers, or short-circuit to END."""
+def route_after_coordinator(state: TriageState) -> list[str] | str:
+    """Decide whether to fan out to the workers, or short-circuit to END.
+
+    Returning a list of node names triggers LangGraph's parallel fan-out —
+    both workers run concurrently and their `logs` updates merge via the
+    operator.add reducer on TriageState.logs.
+    """
     if state.get("iteration_count", 0) >= MAX_ITERATIONS:
         return "end_failed"
     if not state.get("is_valid_bug", False):
         return "end_invalid"
-    return "classifier"
+    return ["classifier", "reproducer"]
 
 
 def build_graph():
@@ -45,18 +50,10 @@ def build_graph():
         route_after_coordinator,
         {
             "classifier": "classifier",
+            "reproducer": "reproducer",
             "end_invalid": END,
             "end_failed": END,
         },
-    )
-    # Parallel fan-out: reproducer also runs after coordinator (when valid).
-    # The conditional_edges above gates classifier; this edge mirrors it for
-    # reproducer so both workers run concurrently on the happy path.
-    graph.add_conditional_edges(
-        "coordinator",
-        lambda s: "reproducer" if s.get("is_valid_bug", False)
-                 and s.get("iteration_count", 0) < MAX_ITERATIONS else END,
-        {"reproducer": "reproducer", END: END},
     )
 
     # Both workers must complete before delegator runs.
