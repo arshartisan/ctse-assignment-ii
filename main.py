@@ -5,10 +5,14 @@ Usage:
     python main.py --issue 123 --repo octocat/Hello-World
 """
 import argparse
+import os
 import sys
+
+from dotenv import load_dotenv
 
 from core.graph import MAX_ITERATIONS, build_graph
 from core.logger import new_run_id, persist_run
+from tools.slack_notifier import post_to_slack
 
 
 def parse_args() -> argparse.Namespace:
@@ -16,6 +20,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--bug", help="Raw bug description text")
     ap.add_argument("--issue", type=int, help="GitHub issue number")
     ap.add_argument("--repo", help="GitHub repo in 'owner/name' format")
+    ap.add_argument("--post-to-slack", action="store_true",
+                    help="Also POST the notification to SLACK_WEBHOOK_URL.")
     return ap.parse_args()
 
 
@@ -45,6 +51,7 @@ def _initial_state(bug: str | None, issue: int | None, repo: str | None) -> dict
 
 
 def main() -> None:
+    load_dotenv()
     args = parse_args()
     if not args.bug and not (args.issue and args.repo):
         print("error: provide --bug OR (--issue AND --repo)", file=sys.stderr)
@@ -71,6 +78,13 @@ def main() -> None:
         print(msg)
     else:
         print("(no notification — bug was rejected by Coordinator)")
+
+    if args.post_to_slack and msg:
+        result = post_to_slack(msg)
+        if result["posted"]:
+            print(f"\n[slack] posted to webhook (HTTP {result['status_code']})")
+        else:
+            print(f"\n[slack] post failed: {result['error']}", file=sys.stderr)
 
     if not final.get("is_valid_bug") or final.get("iteration_count", 0) >= MAX_ITERATIONS:
         sys.exit(1)
